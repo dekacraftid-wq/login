@@ -191,6 +191,34 @@
         line-height: 1.55;
       }
 
+      /* ---------- Pengalih Masuk / Daftar ---------- */
+      .mode-tabs {
+        display: flex;
+        gap: 4px;
+        background: var(--cream-2);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 4px;
+        margin-bottom: 28px;
+      }
+      .mode-tabs[hidden] { display: none; }
+      .mode-tab {
+        flex: 1;
+        min-height: 44px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--navy);
+        font-weight: 700;
+        font-size: .95rem;
+        cursor: pointer;
+        transition: background .15s ease, color .15s ease;
+      }
+      .mode-tab:hover { background: rgba(255, 255, 255, .65); }
+      .mode-tab.active { background: var(--navy); color: #fff; }
+      .mode-tab.active:hover { background: var(--navy); }
+      .mode-tab:focus-visible { outline: 3px solid rgba(255, 107, 0, .35); outline-offset: 2px; }
+
       .alert {
         margin-top: 20px;
         border-radius: 12px;
@@ -386,7 +414,7 @@
       }
       .back-link:hover { text-decoration: underline; }
       .back-link svg { width: 18px; height: 18px; }
-      #resetForm { margin-top: 26px; }
+      #resetForm, #registerForm { margin-top: 26px; }
 
       /* ---------- Mobile ---------- */
       @media (max-width: 880px) {
@@ -453,6 +481,12 @@
       <section class="panel-right" aria-label="Form login">
         <div class="form-wrap">
 
+          <!-- Pengalih Masuk / Daftar -->
+          <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="Masuk atau daftar">
+            <button type="button" class="mode-tab active" id="tabMasuk" role="tab" aria-selected="true">Masuk</button>
+            <button type="button" class="mode-tab" id="tabDaftar" role="tab" aria-selected="false">Daftar</button>
+          </div>
+
           <!-- Tampilan login -->
           <div id="loginView">
             <h2>Login</h2>
@@ -489,7 +523,40 @@
               <button type="submit" class="btn-login" id="loginBtn"><span id="loginBtnText">Login</span></button>
             </form>
 
-            <p class="note">Akun member dibuat otomatis setelah pembayaran. Ada kendala? <a href="https://wa.me/6281392974723" target="_blank" rel="noopener">Chat admin</a></p>
+            <p class="note">Belum punya akun? Daftar dulu, lalu pilih kelas dan bayar &mdash; akses kebuka otomatis setelah pembayaran. Ada kendala? <a href="https://wa.me/6281392974723" target="_blank" rel="noopener">Chat admin</a></p>
+          </div>
+
+          <!-- Tampilan daftar -->
+          <div id="registerView" hidden>
+            <h2>Daftar</h2>
+            <p class="subtitle">Isi data di bawah buat bikin akun member kamu.</p>
+
+            <div id="registerAlert" class="alert" role="alert" hidden></div>
+
+            <form id="registerForm" novalidate>
+              <div class="field">
+                <label for="regName">Nama lengkap</label>
+                <input type="text" id="regName" name="regName" placeholder="Nama lengkap kamu" autocomplete="name" required />
+              </div>
+              <div class="field">
+                <label for="regEmail">Email</label>
+                <input type="email" id="regEmail" name="regEmail" placeholder="nama@contoh.com" autocomplete="email" inputmode="email" required />
+              </div>
+              <div class="field">
+                <label for="regWa">Nomor WhatsApp</label>
+                <input type="tel" id="regWa" name="regWa" placeholder="08xxxxxxxxxx" autocomplete="tel" inputmode="tel" required />
+              </div>
+              <div class="field">
+                <label for="regPassword">Password</label>
+                <div class="password-wrap">
+                  <input type="password" id="regPassword" name="regPassword" placeholder="Minimal 6 karakter" autocomplete="new-password" required />
+                  <button type="button" class="eye-btn" id="regEyeBtn" aria-label="Lihat kata sandi" aria-pressed="false"></button>
+                </div>
+              </div>
+              <button type="submit" class="btn-login" id="registerBtn"><span id="registerBtnText">Daftar</span></button>
+            </form>
+
+            <p class="note">Ada kendala? <a href="https://wa.me/6281392974723" target="_blank" rel="noopener">Chat admin</a></p>
           </div>
 
           <!-- Tampilan lupa password -->
@@ -520,6 +587,7 @@
     <!-- Firebase JS SDK v10 (compat, classic script) -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
     <script>
       (function () {
         "use strict";
@@ -536,9 +604,22 @@
         };
 
         var loginView = document.getElementById("loginView");
+        var registerView = document.getElementById("registerView");
         var resetView = document.getElementById("resetView");
+        var modeTabs = document.getElementById("modeTabs");
+        var tabMasuk = document.getElementById("tabMasuk");
+        var tabDaftar = document.getElementById("tabDaftar");
         var loginForm = document.getElementById("loginForm");
+        var registerForm = document.getElementById("registerForm");
         var resetForm = document.getElementById("resetForm");
+        var regNameInput = document.getElementById("regName");
+        var regEmailInput = document.getElementById("regEmail");
+        var regWaInput = document.getElementById("regWa");
+        var regPasswordInput = document.getElementById("regPassword");
+        var regEyeBtn = document.getElementById("regEyeBtn");
+        var registerBtn = document.getElementById("registerBtn");
+        var registerBtnText = document.getElementById("registerBtnText");
+        var registerAlert = document.getElementById("registerAlert");
         var emailInput = document.getElementById("email");
         var passwordInput = document.getElementById("password");
         var resetEmailInput = document.getElementById("resetEmail");
@@ -557,16 +638,19 @@
 
         var EYE_OPEN = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.8"/></svg>';
         var EYE_CLOSED = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4l16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M10.6 6.1A9.4 9.4 0 0 1 12 6c6 0 9.5 6 9.5 6a17.6 17.6 0 0 1-3.3 3.9M6.1 8A16.9 16.9 0 0 0 2.5 12S6 18 12 18c1.2 0 2.3-.2 3.3-.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.9 9.9a3.2 3.2 0 0 0 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
-        eyeBtn.innerHTML = EYE_OPEN;
-
-        eyeBtn.addEventListener("click", function () {
-          var show = passwordInput.type === "password";
-          passwordInput.type = show ? "text" : "password";
-          eyeBtn.innerHTML = show ? EYE_CLOSED : EYE_OPEN;
-          eyeBtn.setAttribute("aria-label", show ? "Sembunyikan kata sandi" : "Lihat kata sandi");
-          eyeBtn.setAttribute("aria-pressed", show ? "true" : "false");
-          passwordInput.focus();
-        });
+        function wireEye(btn, input) {
+          btn.innerHTML = EYE_OPEN;
+          btn.addEventListener("click", function () {
+            var show = input.type === "password";
+            input.type = show ? "text" : "password";
+            btn.innerHTML = show ? EYE_CLOSED : EYE_OPEN;
+            btn.setAttribute("aria-label", show ? "Sembunyikan kata sandi" : "Lihat kata sandi");
+            btn.setAttribute("aria-pressed", show ? "true" : "false");
+            input.focus();
+          });
+        }
+        wireEye(eyeBtn, passwordInput);
+        wireEye(regEyeBtn, regPasswordInput);
 
         function showAlert(el, message, kind) {
           el.textContent = message;
@@ -585,7 +669,11 @@
             case "auth/wrong-password":
               return "Email atau kata sandi salah. Cek lagi ya, atau klik Lupa password kalau kamu lupa kata sandinya.";
             case "auth/user-not-found":
-              return "Akun belum terdaftar. Akun member dibuat otomatis setelah pembayaran. Kalau sudah bayar tapi belum bisa login, chat admin ya.";
+              return "Akun belum terdaftar. Klik tab Daftar di atas buat bikin akun dulu ya.";
+            case "auth/email-already-in-use":
+              return "Email ini sudah terdaftar. Coba login aja ya, atau klik Lupa password kalau kamu lupa kata sandinya.";
+            case "auth/weak-password":
+              return "Password terlalu pendek. Pakai minimal 6 karakter ya.";
             case "auth/invalid-email":
               return "Format email belum benar. Contohnya: nama@contoh.com";
             case "auth/missing-password":
@@ -625,6 +713,19 @@
             spinner.parentNode.removeChild(spinner);
           }
         }
+        function setRegisterLoading(loading) {
+          registerBtn.disabled = loading;
+          registerBtnText.textContent = loading ? "Lagi daftar..." : "Daftar";
+          var spinner = registerBtn.querySelector(".spinner");
+          if (loading && !spinner) {
+            spinner = document.createElement("span");
+            spinner.className = "spinner";
+            spinner.setAttribute("aria-hidden", "true");
+            registerBtn.insertBefore(spinner, registerBtnText);
+          } else if (!loading && spinner) {
+            spinner.parentNode.removeChild(spinner);
+          }
+        }
         function setResetLoading(loading) {
           resetBtn.disabled = loading;
           resetBtnText.textContent = loading ? "Mengirim..." : "Kirim link reset";
@@ -639,8 +740,31 @@
           }
         }
 
-        /* --- Lupa password: ganti tampilan (jalan walau Firebase gagal dimuat) --- */
+        /* --- Ganti mode Masuk / Daftar (jalan walau Firebase gagal dimuat) --- */
         var auth = null;
+        var db = null;
+        var suppressRedirect = false;
+
+        function setMode(mode) {
+          var daftar = mode === "register";
+          loginView.hidden = daftar;
+          registerView.hidden = !daftar;
+          resetView.hidden = true;
+          modeTabs.hidden = false;
+          tabMasuk.classList.toggle("active", !daftar);
+          tabDaftar.classList.toggle("active", daftar);
+          tabMasuk.setAttribute("aria-selected", daftar ? "false" : "true");
+          tabDaftar.setAttribute("aria-selected", daftar ? "true" : "false");
+        }
+        tabMasuk.addEventListener("click", function () { setMode("login"); });
+        tabDaftar.addEventListener("click", function () { setMode("register"); });
+
+        /* Dibuka pakai ?mode=register? Langsung tampilkan mode Daftar. */
+        if (new URLSearchParams(window.location.search).get("mode") === "register") {
+          setMode("register");
+        }
+
+        /* --- Lupa password: ganti tampilan (jalan walau Firebase gagal dimuat) --- */
         forgotLink.addEventListener("click", function (e) {
           e.preventDefault();
           hideAlert(resetAlert);
@@ -648,14 +772,70 @@
             resetEmailInput.value = emailInput.value.trim();
           }
           loginView.hidden = true;
+          registerView.hidden = true;
+          modeTabs.hidden = true;
           resetView.hidden = false;
           resetEmailInput.focus();
         });
         backLink.addEventListener("click", function (e) {
           e.preventDefault();
-          resetView.hidden = true;
-          loginView.hidden = false;
+          setMode("login");
           emailInput.focus();
+        });
+
+        /* --- Daftar: buat akun + simpan profil ke Firestore --- */
+        registerForm.addEventListener("submit", function (e) {
+          e.preventDefault();
+          hideAlert(registerAlert);
+          var name = regNameInput.value.trim();
+          var email = regEmailInput.value.trim();
+          var wa = regWaInput.value.trim();
+          var password = regPasswordInput.value;
+          if (!name) {
+            showAlert(registerAlert, "Nama lengkap belum diisi. Isi dulu ya.", "error");
+            regNameInput.focus();
+            return;
+          }
+          if (!email) {
+            showAlert(registerAlert, "Email belum diisi. Isi dulu ya.", "error");
+            regEmailInput.focus();
+            return;
+          }
+          if (!wa) {
+            showAlert(registerAlert, "Nomor WhatsApp belum diisi. Isi dulu ya.", "error");
+            regWaInput.focus();
+            return;
+          }
+          if (!password) {
+            showAlert(registerAlert, "Password belum diisi. Isi dulu ya.", "error");
+            regPasswordInput.focus();
+            return;
+          }
+          if (!auth || !db) {
+            showAlert(registerAlert, "Koneksi ke server gagal dimuat. Cek koneksi internet kamu, lalu muat ulang halaman ini.", "error");
+            return;
+          }
+          setRegisterLoading(true);
+          suppressRedirect = true;
+          auth.createUserWithEmailAndPassword(email, password)
+            .then(function (cred) {
+              return db.collection("users").doc(cred.user.uid).set({ name: name, wa: wa });
+            })
+            .then(function () {
+              window.location.href = MEMBER_URL;
+            })
+            .catch(function (err) {
+              suppressRedirect = false;
+              setRegisterLoading(false);
+              if (err && err.code && err.code.indexOf("auth/") === 0) {
+                showAlert(registerAlert, friendlyError(err), "error");
+              } else if (auth.currentUser) {
+                /* Akun sudah terbuat walau profil gagal tersimpan — tetap masuk. */
+                window.location.href = MEMBER_URL;
+              } else {
+                showAlert(registerAlert, friendlyError(err), "error");
+              }
+            });
         });
 
         /* --- Kirim email reset password --- */
@@ -689,6 +869,9 @@
           try {
             firebase.initializeApp(firebaseConfig);
             auth = firebase.auth();
+            if (firebase.firestore) {
+              try { db = firebase.firestore(); } catch (e) { db = null; }
+            }
           } catch (e) {
             auth = null;
           }
@@ -697,13 +880,14 @@
           showAlert(loginAlert, "Koneksi ke server login gagal dimuat. Cek koneksi internet kamu, lalu muat ulang halaman ini.", "error");
           loginBtn.disabled = true;
           googleBtn.disabled = true;
+          registerBtn.disabled = true;
           resetBtn.disabled = true;
           return;
         }
 
         /* Sudah login? Langsung ke member area. */
         auth.onAuthStateChanged(function (user) {
-          if (user) {
+          if (user && !suppressRedirect) {
             window.location.replace(MEMBER_URL);
           }
         });
